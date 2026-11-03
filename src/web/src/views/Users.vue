@@ -7,7 +7,7 @@
           <el-button type="primary" size="small" @click="openCreate">新增用户</el-button>
         </div>
       </template>
-      <el-table :data="users" border>
+      <el-table :data="users">
         <el-table-column prop="username" label="用户名" min-width="140" />
         <el-table-column label="角色" width="120">
           <template #default="{ row }">
@@ -19,7 +19,7 @@
         <el-table-column label="创建时间" min-width="160">
           <template #default="{ row }">{{ fmt(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200">
+        <el-table-column label="操作" width="264" class-name="op-col">
           <template #default="{ row }">
             <el-button size="small" @click="openReset(row)">重置密码</el-button>
             <el-button
@@ -172,6 +172,10 @@ onMounted(load)
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+/* the action buttons stay on one line; the column width fits all three */
+:deep(.op-col .cell) {
+  white-space: nowrap;
 }
 .hint {
   margin: 12px 0 0;
