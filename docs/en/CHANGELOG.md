@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versions follow 
 
 ### Added
 
+- **Docker image and CI auto-build**: multi-stage `Dockerfile` (frontend build → uv deps → non-root runtime,
+  SQLite fixed under the `/data` volume), image pushed to GHCR for dual architecture (amd64/arm64),
+  GitHub Actions builds and pushes automatically on `main` pushes / `v*` tags
+
 - **API keys**: named keys (`cmdb_` + 32 hex, viewable/copyable anytime, admin-managed);
   once enabled in system settings (`api_key_enabled`, default off), collector pushes require a valid
   key (`X-API-Key`), keys allow push + read-only GET, other writes return 403; creation/revocation audited

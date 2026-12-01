@@ -3,6 +3,14 @@
 > English version: [docs/en/CHANGELOG.md](docs/en/CHANGELOG.md)
 格式参考 [Keep a Changelog](https://keepachangelog.com/),版本号遵循语义化版本
 
+## Unreleased
+
+### 新增
+
+- **Docker 镜像与 CI 自动构建**: 多阶段 `Dockerfile`(前端构建 → uv 依赖 → 非 root 运行,
+  SQLite 固定在 `/data` 卷),镜像推 GHCR 双架构(amd64/arm64),
+  push `main` / 打 `v*` tag 时 GitHub Actions 自动构建推送
+
 ## v2.3.0 - 2026-11-03
 
 ### 新增

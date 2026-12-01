@@ -51,6 +51,34 @@ cd src/iagent && CGO_ENABLED=0 go build -ldflags "-X main.version=0.1.0" -o dist
 40 2 * * * mkdir -p /data/icmdb/backups && /usr/bin/python3 /data/icmdb/src/scripts/backup_db.py >> /data/icmdb/backups/backup.log 2>&1
 ```
 
+
+## Docker 部署
+
+镜像已发布到 GHCR, 双架构(linux/amd64 + linux/arm64), 由 GitHub Actions 在 push `main` 与打 `v*` tag 时自动构建:
+
+```bash
+docker pull ghcr.io/byfs/icmdb:latest
+
+# SQLite 数据与会话密钥都写进 /data 卷, 升级容器不丢
+docker run -d --name cmdb -p 8080:8080 -v cmdb-data:/data ghcr.io/byfs/icmdb:latest
+
+# 首次启动 admin 密码自动生成, 在日志里取
+docker logs cmdb | grep password
+
+# 也可指定密码
+docker run -d -p 8080:8080 -v cmdb-data:/data -e CMDB_ADMIN_PASSWORD=PASSWORD ghcr.io/byfs/icmdb:latest
+```
+
+所有环境变量([配置项](#配置项环境变量))都可用 `-e` 传入, 但 `CMDB_DB_PATH` / `CMDB_STATIC_DIR`
+镜像内已固定为 `/data/cmdb.db` 与容器内静态目录, 无需覆盖
+
+本地构建镜像(可加 `--platform linux/arm64` 构建另一架构):
+
+```bash
+docker build -t icmdb:local .
+```
+
+
 ## 测试
 
 ```bash

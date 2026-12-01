@@ -133,25 +133,52 @@ body {
   color: var(--text);
 }
 
-/* Buttons: near-black primary, quiet grey pills as secondary */
+/* Buttons: near-black primary, quiet grey secondary; a subtle inset highlight
+   plus a soft drop shadow give them a tactile, pressable feel */
 .el-button {
   border-radius: var(--radius-control);
   height: 36px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(10, 10, 10, 0.14);
+  transition: box-shadow 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
+}
+
+.el-button:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 8px rgba(10, 10, 10, 0.2);
+  transform: translateY(-1px);
+}
+
+.el-button:active {
+  transform: translateY(0);
+  box-shadow: inset 0 1px 2px rgba(10, 10, 10, 0.2);
 }
 
 .el-button--primary {
-  --el-button-bg-color: #141414;
-  --el-button-border-color: #141414;
-  --el-button-hover-bg-color: #333333;
-  --el-button-hover-border-color: #333333;
+  background: linear-gradient(180deg, #2e2e2e 0%, #141414 60%);
+  border-color: #0a0a0a;
+  color: #f5f5f5;
+}
+
+.el-button--primary:hover {
+  background: linear-gradient(180deg, #3a3a3a 0%, #1c1c1c 60%);
+  color: #ffffff;
 }
 
 .el-button--default {
-  --el-button-border-color: #d4d4d4;
-  --el-button-bg-color: #e5e5e5;
-  --el-button-hover-bg-color: #d9d9d9;
-  --el-button-hover-border-color: #c7c7c7;
-  --el-button-text-color: var(--text);
+  background: linear-gradient(180deg, #ffffff 0%, #ececec 100%);
+  border-color: #d0d0d0;
+  color: var(--text);
+}
+
+.el-button--default:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #e2e2e2 100%);
+}
+
+/* text/link buttons stay weightless */
+.el-button.is-text,
+.el-button.is-link {
+  box-shadow: none;
 }
 
 /* Collapse panels: breathe inside the frame */
@@ -202,6 +229,23 @@ a.link {
 
 a.link:hover {
   color: var(--hue);
+}
+
+/* Unified conflict-diff row grid: every section shares this one format, so the
+   label / old-value / new-value column lines align across the whole page.
+   Columns: label 96 | old value 240 | arrow 20 | new value 240 | choice (auto) */
+.diff-row {
+  display: grid;
+  grid-template-columns: 96px 240px 20px 240px auto;
+  column-gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.diff-label {
+  text-align: right;
+  color: var(--muted);
 }
 
 /* Pagination: quiet */

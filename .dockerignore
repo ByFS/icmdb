@@ -1,0 +1,22 @@
+# 构建上下文排除: 与镜像运行无关的本地文件
+.git
+.venv
+.pytest_cache
+.mypy_cache
+.backups
+backups
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+secret.key
+.env
+.env.*
+src/web/node_modules
+src/web/dist
+src/iagent/dist
+tests
+docs
+.claude
+.idea
+.vscode

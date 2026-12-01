@@ -51,6 +51,36 @@ keeping the most recent 14 copies; it can be hooked into cron to run daily:
 40 2 * * * mkdir -p /data/icmdb/backups && /usr/bin/python3 /data/icmdb/src/scripts/backup_db.py >> /data/icmdb/backups/backup.log 2>&1
 ```
 
+
+## Docker Deployment
+
+The image is published to GHCR, dual architecture (linux/amd64 + linux/arm64),
+built automatically by GitHub Actions on pushes to `main` and `v*` tags:
+
+```bash
+docker pull ghcr.io/byfs/icmdb:latest
+
+# SQLite data and the session key both live in the /data volume, safe across container upgrades
+docker run -d --name cmdb -p 8080:8080 -v cmdb-data:/data ghcr.io/byfs/icmdb:latest
+
+# The admin password is auto-generated on first startup, grab it from the logs
+docker logs cmdb | grep password
+
+# Or set a password explicitly
+docker run -d -p 8080:8080 -v cmdb-data:/data -e CMDB_ADMIN_PASSWORD=PASSWORD ghcr.io/byfs/icmdb:latest
+```
+
+All environment variables ([Configuration](#configuration-environment-variables)) can be passed with `-e`,
+but `CMDB_DB_PATH` / `CMDB_STATIC_DIR` are fixed inside the image (`/data/cmdb.db` and the built-in static dir),
+no need to override them
+
+Building the image locally (add `--platform linux/arm64` for the other architecture):
+
+```bash
+docker build -t icmdb:local .
+```
+
+
 ## Testing
 
 ```bash
