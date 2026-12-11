@@ -4,7 +4,7 @@
 
 > Base URL: `http://<host>:8080/api/v1`
 > Response format: REST style, HTTP status code + JSON body
-> Collector push (POST /devices) is the only data write entry point, **and does not require login** (collectors need no changes)
+> Collector push (POST /devices) is the only data write entry point; by default it requires a login session or a valid API key. Anonymous push is allowed only with an explicit `CMDB_ALLOW_ANONYMOUS_PUSH=true` (collectors should use an API key)
 > All other APIs require login (session cookie); see [User login](#9-user-login) for the login endpoint
 > Permissions: admin can operate (resolve / delete / tags / CSV import / user management), viewer is read-only, write operations return 403
 > Timestamps: timestamps in responses are uniformly naive UTC (no timezone suffix); clients should parse as UTC and then
@@ -32,6 +32,8 @@
 ## 1. Collector Push
 
 ### `POST /api/v1/devices`
+
+**Authentication**: accepts a login session (UI) or a valid API key (`X-API-Key`) by default. API keys only take effect after the system setting `api_key_enabled` is on; collector onboarding order: admin creates a key -> enable API keys in system settings -> set the collector `token` to the key. Anonymous push is a compatibility switch only: set `CMDB_ALLOW_ANONYMOUS_PUSH=true` explicitly to enable it, off by default.
 
 Collectors push device data. Matching is by hostname, with three outcomes:
 
@@ -463,7 +465,7 @@ NIC business IPs (reverse device lookup by IP); the `tag` parameter matches tags
 
 | Status code | Scenario |
 |---|---|
-| 401 | Not logged in or wrong password (push endpoint excluded) |
+| 401 | Not logged in, wrong password, or a push without a session/API key (anonymous push not explicitly enabled) |
 | 403 | Logged in but without admin rights (resolve / delete / user management and other write operations) |
 | 404 | Device / pending-change record does not exist |
 | 409 | Pending-change record already handled (repeated resolve); duplicate username; last-admin protection |
@@ -484,16 +486,17 @@ Returns `{"offline_threshold_hours": 24, "api_key_enabled": false}` (the suspect
 Admin only (others get 403). Request body `{"offline_threshold_hours": 24, "api_key_enabled": false}`,
 threshold value range 1 ~ 8760, invalid values get 422; `api_key_enabled` is optional and kept unchanged when omitted.
 An audit entry is written only for the field that actually changed (the settings page auto-saves, one request may touch a single field).
-When enabled, collector pushes must carry a valid key (see [API keys](#12-api-keys)).
+API keys only take effect when this is on; when off, requests carrying a key are treated as unauthenticated.
+Regardless of the toggle, pushes still require a session or a valid key by default; only `CMDB_ALLOW_ANONYMOUS_PUSH=true` allows anonymous pushes (see [API keys](#12-api-keys)).
 
 ## 9. User Login
 
 User accounts are stored in the users table (PBKDF2 hash); the first admin account is seeded at first startup via `CMDB_ADMIN_USER` /
-`CMDB_ADMIN_PASSWORD`; when no password is set, one is generated randomly and printed to the startup log once.
+`CMDB_ADMIN_PASSWORD`; when no password is set, one is generated randomly, written to `admin_password.txt` (mode 0600) next to the database, and the startup log prints only the file path.
 After login an HttpOnly session cookie is issued (HMAC signed, default 7 days,
 configurable via `CMDB_SESSION_EXPIRE_DAYS`), carried automatically by subsequent requests.
 
-**Login scope**: only the UI and the APIs it calls; `POST /api/v1/devices` (collector push) stays open.
+**Login scope**: the UI and the APIs it calls use the session cookie; `POST /api/v1/devices` (collector push) accepts a session or an API key, and anonymous push is off by default.
 
 ### `POST /api/v1/auth/login`
 
@@ -525,7 +528,7 @@ Returns the current logged-in user and role `{"username": "admin", "role": "admi
 ## 10. User Management
 
 Admin only (others get 403). There are two roles: `admin` (can operate) and `viewer` (read-only).
-The first admin account is seeded at first startup via `CMDB_ADMIN_USER` / `CMDB_ADMIN_PASSWORD` (random when unset);
+The first admin account is seeded at first startup via `CMDB_ADMIN_USER` / `CMDB_ADMIN_PASSWORD` (when unset, a random password is written to `admin_password.txt`);
 role changes take effect immediately (no re-login needed).
 
 ### `GET /api/v1/users`
@@ -585,9 +588,10 @@ Sorted by time descending; viewer access returns 403.
 API keys are for **collector push + read-only API access**, closing the "forged pushes have no gate" gap:
 
 - Format `cmdb_` + 32 hex chars; the full key is stored (viewable/copyable anytime) with a 12-char prefix for identification
-- Permissions: with a key, `POST /devices` (push) and any `GET` are allowed; **all other writes and the key management endpoints return 403** - the blast radius of a leaked key stays contained
-- Default **off** (system setting `api_key_enabled`): nothing changes, push stays open and the session cookie flow is untouched
-- When on: `POST /devices` requires a valid key, missing or invalid returns 401; requests with `X-API-Key` are handled under key permissions (checked before the session cookie); each request refreshes the key's last_used_at
+- Permissions: with a key, `POST /devices` (push) and any `GET` are allowed, but admin paths (`/users`, `/audit-logs`, `/api-keys`, `/scans`, settings writes, etc.) still return 403; **all other writes and the key management endpoints return 403** - the blast radius of a leaked key stays contained
+- Toggle: the system setting `api_key_enabled` is **off** by default; while off keys are inactive, requests are treated as unauthenticated and only a session cookie is accepted
+- Push auth: by default a session or a valid API key is required, missing or invalid returns 401; once API keys are on, collectors must set `token` in their config (sent as `X-API-Key`); each request refreshes the key's last_used_at
+- Anonymous compatibility: anonymous pushes are allowed only when the environment variable `CMDB_ALLOW_ANONYMOUS_PUSH=true` is set explicitly; off by default, not recommended in production
 - Revocation (delete) takes effect immediately; requests using the key get 401 right away; creation and revocation are both audited
 - Key management is admin-only (others get 403)
 
@@ -614,7 +618,7 @@ Returns `{"ok": true}`; a nonexistent key returns 404.
 
 ### curl usage
 
-Push (once `api_key_enabled` is on, the key is required):
+Push (recommended: turn on `api_key_enabled` in system settings and send the key):
 
 ```bash
 curl -X POST http://<host>:8080/api/v1/devices \
@@ -675,6 +679,7 @@ Returns `{"job_id": "..."}`; an invalid CIDR returns 422, a non-local subnet ret
 | `CMDB_OFFLINE_THRESHOLD_DAYS` | `1` | Suspected-offline threshold (days), only the initial default for the system setting |
 | `CMDB_STATIC_DIR` | `src/cmdb/static` | Frontend build output directory |
 | `CMDB_ADMIN_USER` | `admin` | Login username |
-| `CMDB_ADMIN_PASSWORD` | unset | Login password; generated randomly and printed once at first startup when unset |
+| `CMDB_ADMIN_PASSWORD` | unset | Login password; generated randomly and written to `admin_password.txt` (0600) next to the database at first startup when unset |
 | `CMDB_SECRET_KEY` | unset | Session cookie signing key; generated and stored in `secret.key` next to the database when unset |
 | `CMDB_SESSION_EXPIRE_DAYS` | `7` | Session validity (days) |
+| `CMDB_ALLOW_ANONYMOUS_PUSH` | `false` | Explicitly set to `true` to allow anonymous pushes without a session or key |

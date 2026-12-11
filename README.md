@@ -17,8 +17,8 @@ CMDB(CMDB v2)-- 采集推送, 字段级 diff 冲突裁决, 存储与展示
 - **写入权限**:推送 API 为唯一数据写入入口;UI 支持裁决, 删除, 标签,CSV 导入等管理操作
 - **设备元数据**:用途(purpose)为 CMDB 元数据(详情页内联编辑,CSV 导入导出, 推送不改);位置/负责人/标签已从界面与 CSV 移除
 - **操作审计**:删除/裁决/标签/元数据/用户管理/系统设置等管理操作自动记录审计日志,UI 仅 admin 可查
-- **用户与角色**:admin(可操作)/ viewer(只可查看)两级角色,admin 可管理用户, 重置密码;所有用户可改自己密码;推送接口默认不鉴权, 采集器无需改造
-- **API 密钥**:命名密钥(`cmdb_` 前缀, 可随时查看/复制/吊销),admin 管理;系统设置开启后推送必须带密钥(请求头 `X-API-Key`),密钥 = 推送 + 只读, 堵住伪造推送
+- **用户与角色**:admin(可操作)/ viewer(只可查看)两级角色,admin 可管理用户, 重置密码;所有用户可改自己密码;推送默认要求登录会话或有效 API 密钥,匿名推送仅在显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 时允许
+- **API 密钥**:命名密钥(`cmdb_` 前缀, 可随时查看/复制/吊销),admin 管理;系统设置开启后生效,采集器配置 `token`(请求头 `X-API-Key`)即可推送;密钥 = 推送 + 只读, 堵住伪造推送
 - **删除语义**:DELETE 硬删设备与网卡, 内存,CPU,硬盘, 电源,GPU 数据,change_history 保留(追溯价值)
 
 ## 技术栈
@@ -62,8 +62,9 @@ docker pull ghcr.io/byfs/icmdb:latest
 # SQLite 数据与会话密钥都写进 /data 卷, 升级容器不丢
 docker run -d --name cmdb -p 8080:8080 -v cmdb-data:/data ghcr.io/byfs/icmdb:latest
 
-# 首次启动 admin 密码自动生成, 在日志里取
-docker logs cmdb | grep password
+# 首次启动 admin 密码自动生成, 写入 /data/admin_password.txt (0600), 日志只打印路径
+docker exec cmdb cat /data/admin_password.txt
+# 读取后建议删除: docker exec cmdb rm /data/admin_password.txt
 
 # 也可指定密码
 docker run -d -p 8080:8080 -v cmdb-data:/data -e CMDB_ADMIN_PASSWORD=PASSWORD ghcr.io/byfs/icmdb:latest
@@ -93,9 +94,10 @@ uv run pytest tests/ -v
 | `CMDB_OFFLINE_THRESHOLD_DAYS` | `1` | 疑似下线阈值(天),仅作系统设置的初始默认值 |
 | `CMDB_STATIC_DIR` | `src/cmdb/static` | 前端构建产物目录 |
 | `CMDB_ADMIN_USER` | `admin` | 登录用户名 |
-| `CMDB_ADMIN_PASSWORD` | 无(自动生成) | 登录密码, 未设置时首次启动自动生成并打印到日志 |
+| `CMDB_ADMIN_PASSWORD` | 无(自动生成) | 登录密码, 未设置时首次启动生成并写入数据库同目录 `admin_password.txt` (0600) |
 | `CMDB_SECRET_KEY` | 无(自动生成) | 会话 cookie 签名密钥, 未设置时随机生成并持久化到 secret.key |
 | `CMDB_SESSION_EXPIRE_DAYS` | `7` | 会话有效期(天) |
+| `CMDB_ALLOW_ANONYMOUS_PUSH` | `false` | 显式设为 `true` 才允许无会话/无密钥的匿名推送;默认关闭 |
 
 ## 文档
 

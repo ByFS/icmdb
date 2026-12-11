@@ -29,6 +29,18 @@ def _admin_count(session: Session) -> int:
     )
 
 
+def _require_admin(request: Request, session: Session) -> None:
+    """Fallback role check: middleware bypasses must not expose user data"""
+    username = current_username(request)
+    user = (
+        session.exec(select(User).where(User.username == username)).first()
+        if username
+        else None
+    )
+    if user is None or user.role != "admin":
+        raise HTTPException(status_code=403, detail="需要管理员权限")
+
+
 class UserIn(BaseModel):
     username: str
     password: str
@@ -41,8 +53,9 @@ class UserUpdateIn(BaseModel):
 
 
 @router.get("")
-def list_users(session: Session = Depends(get_session)):
+def list_users(request: Request, session: Session = Depends(get_session)):
     """User list"""
+    _require_admin(request, session)
     return {"items": [_to_out(u) for u in session.exec(select(User)).all()]}
 
 

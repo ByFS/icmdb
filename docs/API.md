@@ -4,7 +4,7 @@
 
 > Base URL: `http://<host>:8080/api/v1`
 > 响应格式:REST 风格,HTTP 状态码 + JSON body
-> 采集推送(POST /devices)是唯一的数据写入入口,**且不要求登录**(采集器无需改造)
+> 采集推送(POST /devices)是唯一的数据写入入口,默认要求登录会话或有效 API 密钥;匿名推送仅在显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 时允许(采集器推荐配置 API 密钥)
 > 其余 API 要求登录(会话 cookie),登录接口见[用户登录](#8-用户登录)
 > 权限:admin 可操作(裁决/删除/标签/CSV 导入/用户管理),viewer 只可查看, 写操作返回 403
 > 时间戳: 响应中的时间统一为 naive UTC(无时区后缀),客户端应按 UTC 解析后
@@ -32,6 +32,8 @@
 ## 1. 采集推送
 
 ### `POST /api/v1/devices`
+
+**鉴权**:默认接受登录会话(UI)或有效 API 密钥(`X-API-Key`). API 密钥需在系统设置 `api_key_enabled` 开启后才生效;采集器接入顺序: 管理员创建密钥 -> 系统设置开启 API 密钥 -> 采集器 `token` 填入密钥. 匿名推送仅作为兼容开关,显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 后启用,默认关闭.
 
 采集器推送设备数据按 hostname 匹配, 三种结果:
 
@@ -465,7 +467,7 @@ location 与 owner 接口保留但已从界面移除, 界面只编辑 purpose:
 
 | 状态码 | 场景 |
 |---|---|
-| 401 | 未登录或密码错误(推送接口除外) |
+| 401 | 未登录, 密码错误, 或推送缺少会话/API 密钥(匿名推送未显式开启) |
 | 403 | 已登录但无管理员权限(裁决 / 删除 / 用户管理等写操作) |
 | 404 | 设备 / 待裁决记录不存在 |
 | 409 | 待裁决记录已被处理过(重复裁决);用户名重复;最后一个管理员保护 |
@@ -486,16 +488,17 @@ location 与 owner 接口保留但已从界面移除, 界面只编辑 purpose:
 仅 admin(其他用户 403)请求体 `{"offline_threshold_hours": 24, "api_key_enabled": false}`,
 阈值取值 1 ~ 8760,非法值 422;`api_key_enabled` 可选, 不传保持不变
 阈值与开关实际变化时才写审计日志(前端改动即自动保存, 一次请求可能只改其中一项)
-开启后采集器推送必须携带有效密钥(见 [API 密钥](#12-api-密钥))
+开启后 API 密钥才生效;关闭时携带密钥的请求按未认证处理
+无论开关, 推送默认仍要求会话或有效密钥, 只有 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 才允许匿名推送(见 [API 密钥](#12-api-密钥))
 
 ## 9. 用户登录
 
 用户账号存 users 表(PBKDF2 哈希),首个 admin 账号由 `CMDB_ADMIN_USER` /
-`CMDB_ADMIN_PASSWORD` 在首次启动时种子创建;未设置密码时随机生成, 仅启动日志打印一次
+`CMDB_ADMIN_PASSWORD` 在首次启动时种子创建;未设置密码时随机生成, 写入数据库同目录 `admin_password.txt` (权限 0600), 启动日志只打印文件路径
 登录后签发 HttpOnly 会话 cookie(HMAC 签名, 默认 7 天,
 `CMDB_SESSION_EXPIRE_DAYS` 可配),后续请求自动携带
 
-**登录范围**:仅 UI 及其调用的 API;`POST /api/v1/devices`(采集推送)保持开放
+**登录范围**:UI 及其调用的 API 使用会话 cookie;`POST /api/v1/devices`(采集推送)接受会话或 API 密钥,默认不开放匿名推送
 
 ### `POST /api/v1/auth/login`
 
@@ -527,7 +530,7 @@ location 与 owner 接口保留但已从界面移除, 界面只编辑 purpose:
 ## 10. 用户管理
 
 仅 admin 可访问(其他用户返回 403)角色两级:`admin`(可操作)与 `viewer`(只可查看)
-首个 admin 账号由 `CMDB_ADMIN_USER` / `CMDB_ADMIN_PASSWORD` 在首次启动时种子创建(未设置密码时随机生成);
+首个 admin 账号由 `CMDB_ADMIN_USER` / `CMDB_ADMIN_PASSWORD` 在首次启动时种子创建(未设置密码时随机生成并写入 `admin_password.txt`);
 角色变更即时生效(无需重新登录)
 
 ### `GET /api/v1/users`
@@ -587,9 +590,10 @@ location 与 owner 接口保留但已从界面移除, 界面只编辑 purpose:
 API 密钥用于**采集器推送 + 只读 API 访问**,解决"伪造推送无门槛"问题:
 
 - 格式 `cmdb_` + 32 位十六进制, 存完整密钥(可随时查看/复制)并附 12 位前缀识别
-- 权限: 携带密钥可 `POST /devices`(推送)与任意 `GET`;**其余写操作与密钥管理接口返回 403**--泄露破坏面可控
-- 默认**关闭**(系统设置 `api_key_enabled`):一切照旧, 推送开放, 会话 cookie 逻辑不变
-- 开启后:`POST /devices` 必须携带有效密钥, 缺失或无效返回 401;带 `X-API-Key` 的请求按密钥权限处理(优先于会话 cookie);每次请求刷新密钥的 last_used_at
+- 权限: 携带密钥可 `POST /devices`(推送)与任意 `GET`,但 admin 路径(`/users`, `/audit-logs`, `/api-keys`, `/scans`, 设置修改等)仍返回 403;**其余写操作与密钥管理接口返回 403**--泄露破坏面可控
+- 开关: 系统设置 `api_key_enabled` 默认**关闭**;关闭时密钥不生效, 请求按未认证处理, 只接受会话 cookie
+- 推送鉴权: 默认要求会话或有效 API 密钥, 缺失或无效返回 401;开启 API 密钥后采集器必须在配置中填 `token`(请求头 `X-API-Key`);每次请求刷新密钥的 last_used_at
+- 匿名兼容: 仅显式设置环境变量 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 时允许无会话/无密钥推送,默认关闭,不推荐生产使用
 - 吊销(删除)立即生效, 使用该密钥的请求马上返回 401;创建/吊销均记录审计日志
 - 密钥管理仅 admin(其他用户 403)
 
@@ -616,7 +620,7 @@ API 密钥用于**采集器推送 + 只读 API 访问**,解决"伪造推送无�
 
 ### curl 用法
 
-推送(开启 `api_key_enabled` 后必须带密钥):
+推送(推荐: 系统设置开启 `api_key_enabled` 并携带密钥):
 
 ```bash
 curl -X POST http://<host>:8080/api/v1/devices \
@@ -689,6 +693,7 @@ curl -H "X-API-Key: cmdb_你的密钥" http://<host>:8080/api/v1/devices
 | `CMDB_OFFLINE_THRESHOLD_DAYS` | `1` | 疑似下线阈值(天),仅作系统设置的初始默认值 |
 | `CMDB_STATIC_DIR` | `src/cmdb/static` | 前端构建产物目录 |
 | `CMDB_ADMIN_USER` | `admin` | 登录用户名 |
-| `CMDB_ADMIN_PASSWORD` | 未设置 | 登录密码;未设置时首次启动随机生成, 仅日志打印一次 |
+| `CMDB_ADMIN_PASSWORD` | 未设置 | 登录密码;未设置时首次启动随机生成并写入数据库同目录 `admin_password.txt` (0600) |
 | `CMDB_SECRET_KEY` | 未设置 | 会话 cookie 签名密钥;未设置时自动生成并写入数据库同目录 `secret.key` |
 | `CMDB_SESSION_EXPIRE_DAYS` | `7` | 会话有效期(天) |
+| `CMDB_ALLOW_ANONYMOUS_PUSH` | `false` | 显式设为 `true` 才允许无会话/无密钥的匿名推送 |

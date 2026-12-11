@@ -1,5 +1,8 @@
 """SQLite connection and table creation (WAL mode)"""
 
+import os
+from pathlib import Path
+
 from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -142,6 +145,28 @@ def get_engine_cached():
     return _engine
 
 
+def _write_generated_admin_password(engine, password: str) -> Path:
+    """Write the generated password to admin_password.txt (0600) next to the database"""
+    database = engine.url.database
+    base_dir = (
+        Path(database).resolve().parent
+        if database
+        else Path(settings.db_path).resolve().parent
+    )
+    path = base_dir / "admin_password.txt"
+
+    # os.open with 0600 avoids the brief window a plain write_text would expose
+    with os.fdopen(
+        os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
+        "w",
+        encoding="utf-8",
+    ) as file:
+        file.write(password + "\n")
+    # Existing files keep their old mode on O_TRUNC, enforce 0600 again
+    path.chmod(0o600)
+    return path
+
+
 def seed_admin(engine) -> None:
     """Seed an admin account from environment config when the users table is empty"""
     import secrets
@@ -155,11 +180,12 @@ def seed_admin(engine) -> None:
             return
         password = settings.admin_password
         if not password:
-            # No CMDB_ADMIN_PASSWORD configured: generate one and surface it once
+            # No CMDB_ADMIN_PASSWORD configured: generate one and write it to a private file
             password = secrets.token_urlsafe(12)
+            password_file = _write_generated_admin_password(engine, password)
             print(
-                f"[cmdb] users table empty, created admin '{settings.admin_user}' "
-                f"with generated password: {password}",
+                f"[cmdb] users table empty, created admin '{settings.admin_user}'; "
+                f"generated password written to {password_file} (mode 0600)",
                 flush=True,
             )
         session.add(

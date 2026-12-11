@@ -93,7 +93,6 @@ def create_app() -> FastAPI:
     # write operations (resolve/delete/tags/user management) are admin only; roles are queried from the DB in real time, changes take effect immediately
     # Static assets (the login page itself) are not intercepted, the frontend route guard handles redirects
     exempt = {
-        ("/api/v1/devices", "POST"),
         ("/api/v1/auth/login", "POST"),
         ("/api/v1/auth/me", "GET"),
     }
@@ -118,13 +117,20 @@ def create_app() -> FastAPI:
                     method == "GET" or (method == "POST" and path == "/api/v1/devices")
                 ):
                     return JSONResponse({"detail": "API 密钥仅支持推送和只读访问"}, status_code=403)
+                # Collector keys never inherit cookie-admin rights: admin paths stay closed
+                if _is_admin_path(path, method):
+                    return JSONResponse({"detail": "需要管理员权限"}, status_code=403)
                 _touch_api_key(row)
                 return await call_next(request)
-            # Key feature on: collector push must carry a valid key
-            if (path, request.method) == ("/api/v1/devices", "POST"):
-                return JSONResponse({"detail": "推送需要 API 密钥"}, status_code=401)
 
-        if (path, request.method) not in exempt:
+        # Push accepts a session or a valid API key; anonymous push is an explicit
+        # opt-in (CMDB_ALLOW_ANONYMOUS_PUSH) and never the default
+        anonymous_push = (
+            settings.allow_anonymous_push
+            and request.method == "POST"
+            and path == "/api/v1/devices"
+        )
+        if (path, request.method) not in exempt and not anonymous_push:
             username = token_username(request.cookies.get(SESSION_COOKIE))
             if username is None:
                 return JSONResponse({"detail": "未登录"}, status_code=401)

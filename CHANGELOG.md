@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+### 安全
+
+- **推送默认鉴权**:`POST /api/v1/devices` 默认要求登录会话或有效 API 密钥;匿名推送仅在显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 时允许.采集器需配置 `token` 并在系统设置开启 `api_key_enabled`
+- **API 密钥不再绕过 admin 路径**:携带密钥访问用户列表, 审计日志等 admin 接口返回 403;`list_users` 增加独立角色兜底检查
+- **生成 admin 密码不再进日志**:未设置 `CMDB_ADMIN_PASSWORD` 时写入数据库同目录 `admin_password.txt` (0600),日志只打印文件路径
+- **CSV 公式注入防护**:导出时对以 `= + - @` 开头的单元格加 `'` 前缀
+
 ### 新增
 
 - **Docker 镜像与 CI 自动构建**: 多阶段 `Dockerfile`(前端构建 → uv 依赖 → 非 root 运行,

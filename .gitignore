@@ -23,6 +23,7 @@ src/cmdb/static/
 .env
 .env.*
 secret.key
+admin_password.txt
 
 # ---- 真实配置与数据(不入库) ----
 inventory.yml

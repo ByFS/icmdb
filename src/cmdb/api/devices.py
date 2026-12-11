@@ -426,6 +426,17 @@ def update_metadata(
     return {"device_id": device_id, "location": device.location, "owner": device.owner, "purpose": device.purpose}
 
 
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def _csv_safe(value) -> str:
+    """Prefix formula-leading cells so spreadsheets treat them as plain text"""
+    text = "" if value is None else str(value)
+    if text.startswith(_CSV_FORMULA_PREFIXES):
+        return "'" + text
+    return text
+
+
 @router.get("/export/csv")
 def export_csv(session: Session = Depends(get_session)):
     """Export all devices as CSV (UTF-8 BOM, Excel Chinese-compatible)"""
@@ -454,25 +465,24 @@ def export_csv(session: Session = Depends(get_session)):
                 f"{g.name or '-'}({g.uuid}): {size_str}, "
                 f"driver {g.driver_version or '-'}, pcie {g.pcie_id or '-'}"
             )
-        writer.writerow(
-            [
-                d.hostname,
-                d.serial_number or "",
-                d.os_type or "",
-                d.os_version or "",
-                d.os_virt or "",
-                d.kernel or "",
-                d.agent_version or "",
-                d.mgmt_mac or "",
-                d.mgmt_ip or "",
-                d.mgmt_prefix_length if d.mgmt_prefix_length is not None else "",
-                d.purpose or "",
-                _device_status(d, _offline_threshold(session)),
-                d.last_pushed_at.isoformat() if d.last_pushed_at else "",
-                " | ".join(nic_parts),
-                " | ".join(gpu_parts),
-            ]
-        )
+        row = [
+            d.hostname,
+            d.serial_number or "",
+            d.os_type or "",
+            d.os_version or "",
+            d.os_virt or "",
+            d.kernel or "",
+            d.agent_version or "",
+            d.mgmt_mac or "",
+            d.mgmt_ip or "",
+            d.mgmt_prefix_length if d.mgmt_prefix_length is not None else "",
+            d.purpose or "",
+            _device_status(d, _offline_threshold(session)),
+            d.last_pushed_at.isoformat() if d.last_pushed_at else "",
+            " | ".join(nic_parts),
+            " | ".join(gpu_parts),
+        ]
+        writer.writerow([_csv_safe(value) for value in row])
     # UTF-8 BOM, Excel Chinese-compatible
     content = "\ufeff" + buf.getvalue()
     return Response(

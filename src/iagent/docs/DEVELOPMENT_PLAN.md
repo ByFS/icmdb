@@ -28,7 +28,7 @@ CMDB v2 链路为 `采集 → JSON → CMDB API → 存储 → UI`,系统只管�
 | 运行权限 | **root**(内存槽位 SMBIOS,电源 dmidecode,整机 SN 均依赖特权, 无 root 路线已验证走不通) |
 | 部署 | **Ansible** 下发安装/升级/配置(常驻 agent 模式) |
 | 定时驱动 | 本机 **systemd timer**,12h 一次, 间隔可配 |
-| 鉴权 | CMDB 后续实现 token,客户端预留配置位 |
+| 鉴权 | CMDB API 密钥,客户端配置 token(已完成) |
 
 ### 2.2 采集范围
 
@@ -115,7 +115,7 @@ CMDB v2 链路为 `采集 → JSON → CMDB API → 存储 → UI`,系统只管�
 |---|---|---|
 | GPU/OS schema + hostname 路径 | DevicePush/DeviceOut/diff/裁决/UI,匹配键改 `os.hostname` | P0 |
 | nics/mgmt 改 Optional | 推 null 不 422 | P0 |
-| token 鉴权 | 推送接口共享 token | P1 |
+| token 鉴权 | 推送接口共享 API 密钥 | 已完成 |
 | GPU/OS 上线日首推处理 | 新 schema 上线时 pending 泛滥的配套(首推自动采纳或人工清理) | P1 |
 
 ### 阶段 4:联调验收
@@ -131,7 +131,7 @@ CMDB v2 链路为 `采集 → JSON → CMDB API → 存储 → UI`,系统只管�
 |---|---|---|
 | gopsutil 字段可得性不足(电源/内存槽位) | 采集不完整 | 阶段 0 先行验证;缺口用 dmidecode 直读兜底 |
 | GPU/OS schema 上线日 pending 泛滥 | 裁决队列一次性堆积 N 条 | 服务端上线新 schema 时配套处理 |
-| API 无鉴权窗口期 | 伪造推送/误删 | 尽快落地 token(P1) |
+| API 无鉴权窗口期 | 伪造推送/误删 | 已修复: 服务端默认要求鉴权,采集器配置 token |
 | 主机改名/克隆 | 新设备残留/冲突 | 已知语义, 人工裁决, 不防御 |
 | CentOS 7 老系统兼容 | 部署失败 | 阶段 0 摸底;Go 静态编译规避 |
 
