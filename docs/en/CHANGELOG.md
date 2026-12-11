@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versions follow 
 ### Security
 
 - **Push authentication by default**: `POST /api/v1/devices` now requires a login session or a valid API key; anonymous pushes are allowed only with an explicit `CMDB_ALLOW_ANONYMOUS_PUSH=true`. Collectors must set `token` and enable `api_key_enabled` in system settings
+- **API keys no longer bypass admin paths**: key requests to admin endpoints such as users and audit logs return 403; `list_users` adds an independent role fallback check
 
 ### Added
 

@@ -117,6 +117,9 @@ def create_app() -> FastAPI:
                     method == "GET" or (method == "POST" and path == "/api/v1/devices")
                 ):
                     return JSONResponse({"detail": "API 密钥仅支持推送和只读访问"}, status_code=403)
+                # Collector keys never inherit cookie-admin rights: admin paths stay closed
+                if _is_admin_path(path, method):
+                    return JSONResponse({"detail": "需要管理员权限"}, status_code=403)
                 _touch_api_key(row)
                 return await call_next(request)
 

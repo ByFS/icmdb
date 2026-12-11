@@ -1,7 +1,11 @@
 """API end-to-end tests: push, list, detail, resolve, delete, suspected offline"""
 
 from datetime import timedelta
+
+import pytest
+from fastapi import HTTPException
 from sqlmodel import Session, select
+from starlette.requests import Request
 
 from cmdb.models import Device, utcnow
 
@@ -888,8 +892,9 @@ def test_api_key_auth_flow(client, guest):
     assert guest.get("/api/v1/devices", headers=headers).status_code == 200
     assert guest.get("/api/v1/dashboard", headers=headers).status_code == 200
 
-    # key management via key -> 403 (cookie-admin only)
-    assert client.get("/api/v1/api-keys", headers=headers).status_code == 403
+    # admin-only GET paths stay closed to a collector key, even without a session
+    for admin_path in ("/api/v1/users", "/api/v1/audit-logs", "/api/v1/api-keys"):
+        assert guest.get(admin_path, headers=headers).status_code == 403
 
     # writes with the key -> 403
     device_id = client.get("/api/v1/devices").json()["items"][0]["id"]
@@ -916,6 +921,28 @@ def test_api_key_auth_flow(client, guest):
         json={"offline_threshold_hours": 24, "api_key_enabled": True},
     )
     assert guest.post("/api/v1/devices", json=make_push(), headers=headers).status_code == 401
+
+
+def test_list_users_checks_role_directly(client, engine):
+    """Defense in depth: list_users rejects non-admins even when middleware is bypassed"""
+    client.post(
+        "/api/v1/users",
+        json={"username": "viewer1", "password": "v1pass", "role": "viewer"},
+    )
+    assert _login_as(client, "viewer1", "v1pass").status_code == 200
+    from cmdb.api.auth import SESSION_COOKIE
+    from cmdb.api.users import list_users
+
+    token = client.cookies.get(SESSION_COOKIE)
+    assert token is not None
+    request = Request(
+        {"type": "http", "headers": [(b"cookie", f"{SESSION_COOKIE}={token}".encode())]}
+    )
+
+    with Session(engine) as session:
+        with pytest.raises(HTTPException) as exc:
+            list_users(request=request, session=session)
+    assert exc.value.status_code == 403
 
 
 def test_push_duplicate_identities_deduped(client):
