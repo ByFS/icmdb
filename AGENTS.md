@@ -23,7 +23,7 @@ cd src/iagent && go test ./...                      # 采集客户端测试(Go)
 ## 架构
 
 - 后端入口 `src/cmdb/`,链路:`schemas.py`(Pydantic 校验/归一)→ `services/`(diff/ingest/resolve)→ `models.py`(SQLModel)
-- `main.py` 组装 app:所有路由挂 `/api/v1`;中间件统一做会话 cookie + 角色拦截(admin 可写 / viewer 只读),推送 `POST /api/v1/devices` 是唯一的**数据写入入口**(默认不鉴权)
+- `main.py` 组装 app:所有路由挂 `/api/v1`;中间件统一做会话 cookie + 角色拦截(admin 可写 / viewer 只读),推送 `POST /api/v1/devices` 是唯一的**数据写入入口**(默认要求会话或有效 API 密钥,匿名推送需显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true`)
 - 前端在 `src/web/`,构建产物 `src/cmdb/static` 被 gitignore,由 `SPAStaticFiles` 托管(未知非 api 路径回退 index.html)
 - 推送三分支:`created` / `unchanged` / `diff_created`(有差异进 pending_change 等人工裁决, 现有数据不动)
 

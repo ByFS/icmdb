@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versions follow 
 
 ## Unreleased
 
+### Security
+
+- **Push authentication by default**: `POST /api/v1/devices` now requires a login session or a valid API key; anonymous pushes are allowed only with an explicit `CMDB_ALLOW_ANONYMOUS_PUSH=true`. Collectors must set `token` and enable `api_key_enabled` in system settings
+
 ### Added
 
 - **Docker image and CI auto-build**: multi-stage `Dockerfile` (frontend build → uv deps → non-root runtime,

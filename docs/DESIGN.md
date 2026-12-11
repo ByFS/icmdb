@@ -23,7 +23,7 @@ iagent(采集) → POST /api/v1/devices → schemas 校验归一 → services di
 ## 后端设计
 
 - 入口链路: `schemas.py`(Pydantic 校验/归一)→ `services/`(diff/ingest/resolve)→ `models.py`(SQLModel)
-- `POST /api/v1/devices` 是唯一数据写入入口(默认不鉴权); 其余写操作 admin 角色, viewer 只读, 会话 cookie + 角色中间件统一拦截
+- `POST /api/v1/devices` 是唯一数据写入入口, 默认要求会话或有效 API 密钥(匿名推送需显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true`); 其余写操作 admin 角色, viewer 只读, 会话 cookie + 角色中间件统一拦截
 - 设备唯一匹配键 hostname; 硬件身份键: 网卡 name, 内存/CPU slot, 硬盘/电源 serial_number, GPU uuid
 - 推送容错: 身份字段 null 整条丢弃, 标量 null 视为未采集不清旧值, `agent.timestamp` 空串兜底服务器时间, 旧格式自动归一
 - 同设备只保留一条 pending, 新推送整体替换 diff, 不累计
@@ -47,7 +47,7 @@ iagent(采集) → POST /api/v1/devices → schemas 校验归一 → services di
 - 设备改名/换 SN = 新设备 + 旧条目残留, 不自动合并
 - `agent.full_sync` 区分全量/增量, 全量时库中多出条目进 diff 候删
 - 裁决生效写 change_history, 删除硬删设备数据但保留历史
-- API 密钥: 开启后推送必须带 `X-API-Key`, 密钥 = 推送 + 只读
+- API 密钥: 系统设置开启后生效, 采集器推送带 `X-API-Key`, 密钥 = 推送 + 只读, admin 路径不放行
 - 前端构建产物由 FastAPI 托管, 单服务单端口
 
 ## 进度

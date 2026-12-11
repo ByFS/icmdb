@@ -39,9 +39,9 @@ gzip -f -9 dist/iagent-0.1.0
 # 留空或缺失会启动即失败(exit 1),不会推送
 server_url: http://cmdb.example.com:8080
 
-# API token(可选, 默认 "")
-# 鉴权预留位:icmdb 的 token 鉴权就绪后在此填入,
-# 请求头为 Authorization: Bearer <token>;为空则不带该 header,零改动接入
+# CMDB API 密钥(默认 "")
+# 服务端开启 api_key_enabled 后推送必须携带,
+# 请求头为 X-API-Key;为空则不带该 header(服务端默认拒绝匿名推送)
 token: ""
 
 # 推送周期(可选, 默认 12h)
@@ -67,7 +67,7 @@ timeout: 30s
 | `--print` | - | **测试模式**:采集 → 组装 → 打印 JSON 到 stdout,**不推送, 不读配置文件, 不需要 `server_url`**;用于不等 12h 直接看采集结果 |
 | `--debug` | - | **排查模式**:打印 `[DEBUG]` 行——每个字段为何为 null(哪条命令失败、什么原因)、采集到的各类别计数、推送请求/响应/耗时;可与 `--print` 或 `--config` 组合;配置文件 `debug: true` 等效 |
 | `--server` | - | CMDB API 地址,**覆盖**配置文件的 `server_url` |
-| `--token` | - | API token,**覆盖**配置文件的 `token` |
+| `--token` | - | API 密钥,**覆盖**配置文件的 `token` |
 
 > `--print` 与 `--init` 不读配置文件;只有正式推送路径(显式传 `--config` 等)才需要配置
 
@@ -265,7 +265,7 @@ cd ansible && ansible-playbook -i inventory.yml playbook.yml
 [cmdb_targets:vars]           # 全组变量
 iagent_version=0.1.0                        # 部署的二进制版本号
 iagent_server_url=http://cmdb.example.com:8080  # CMDB API 地址(渲染进 config.yml)
-iagent_token=                               # token 预留位
+iagent_token=                               # CMDB API 密钥(模拟数据用占位值)
 iagent_on_calendar=*-*-* 03,15:00:00        # timer 触发时刻(由 interval 决定)
 ```
 
@@ -350,7 +350,7 @@ sudo rm -r /etc/iagent
 | 启动即 `config: server_url is required` | 配置文件缺 `server_url` 或 `--config` 路径错误;按第二节补齐 |
 | 启动即 `config: read config "..."` | 配置文件不存在;确认 `--config` 路径 |
 | 启动即 `config: parse config` | YAML 格式错误;检查缩进与冒号 |
-| `push: HTTP 4xx` | 校验失败(缺 hostname)或鉴权失败(token);查看日志中的具体错误 |
+| `push: HTTP 4xx` | 校验失败(缺 hostname)或鉴权失败(API 密钥);查看日志中的具体错误 |
 | `push: connection refused / timeout` | CMDB 不可达;检查 `server_url` 与网络 |
 | `memory.slots` / `cpus` / `psus` / `chassis_serial_number` 为 null | 这些字段需要 **root**;确认 service 以 root 运行,dmidecode 可用(`sudo dmidecode -t memory`) |
 | `gpu.slots` 为 null | 确认机器有 GPU 且 `nvidia-smi --query-gpu=uuid,gpu_name,serial --format=csv,noheader` 可用(SN 字段名是 `serial`,不是 `serial_number`) |

@@ -25,7 +25,7 @@ cd ansible && ansible-playbook -i inventory.yml playbook.yml
 
 - 推送是唯一数据写入入口;字段级失败推送 null,CMDB 保留已有数据
 - 单字段失败置 null,仅 hostname 失败中止;推送失败下周期自愈
-- token 预留,icmdb 鉴权就绪后填入配置
+- token 为 CMDB API 密钥,服务端开启 API 密钥后必填;请求头 `X-API-Key`
 
 ## 文档
 

@@ -67,7 +67,7 @@ src/iagent/                        # icmdb monorepo 内的采集客户端子目�
 │
 ├── internal/
 │   ├── config/
-│   │   └── config.go              # 服务器地址 / token(预留)/ 推送间隔;文件 + 参数两种来源
+│   │   └── config.go              # 服务器地址 / token(API 密钥)/ 推送间隔;文件 + 参数两种来源
 │   │
 │   ├── collector/                 # 采集模块(每个类别独立文件, 互不依赖)
 │   │   ├── collector.go           # 公共辅助(命令输出解析,null 指针转换)
@@ -113,5 +113,5 @@ src/iagent/                        # icmdb monorepo 内的采集客户端子目�
 - **Go 标准布局**:`cmd/` + `internal/`;单测(`*_test.go`)紧跟各模块源码, 不另设测试目录;集成辅助脚本在仓库级 `tests/iagent/`
 - **collector 按类别一文件**:对应开发计划的采集范围表逐类实现, 单字段失败置 null 的逻辑收敛在各文件内,`payload` 层做最终防线
 - **`systemd/` 和 `ansible/` 与代码同仓**:部署物版本化, 升级时二进制版本与 `agent.version` 上报一致
-- **配置与代码分离**:`config` 支持文件 + 命令行参数两种来源,token 位预留,CMDB 鉴权就绪后零改动接入
+- **配置与代码分离**:`config` 支持文件 + 命令行参数两种来源,token 为 CMDB API 密钥,服务端开启后直接使用
 - **文档在 `docs/`**:开发计划, 推送体基准, 架构文档是后续开发的唯一依据, 变更需同步更新

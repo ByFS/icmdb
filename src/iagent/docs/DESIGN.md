@@ -39,7 +39,7 @@ internal/
 ```go
 type Config struct {
     ServerURL string        // CMDB 地址, 如 http://cmdb.example.com:8080
-    Token     string        // 预留,icmdb 鉴权就绪后零改动接入
+    Token     string        // CMDB API 密钥,请求头 X-API-Key
     Interval  time.Duration // 默认 12h,仅用于生成 systemd timer,进程自身不用
     Timeout   time.Duration // HTTP 超时, 默认 30s
 }
@@ -125,9 +125,9 @@ type Result struct {
 ```
 
 - POST `{ServerURL}/api/v1/devices`,`Content-Type: application/json`
-- token 预留:`Authorization: Bearer <token>`,Token 为空则不带该 header
+- token:`X-API-Key: <token>`,Token 为空则不带该 header
 - 处理:2xx → 解析 result 记日志;4xx/5xx → 记日志返回 error,**不重试**(下周期自愈)
-- 预留 token 后,4xx 中 401/403 单独记日志提示鉴权失败
+- token 为空且服务端未显式允许匿名推送时,4xx 中 401/403 单独记日志提示鉴权失败
 
 ## 三,systemd 单元设计
 
@@ -201,7 +201,7 @@ ansible/roles/iagent/
 | GPU 身份 uuid,pcie_id 仅参考 | 需求确认 |
 | GPU SN 查询字段 `serial`(非 serial_number) | dg-agent 设计, 驱动 610.43.02 验证 |
 | 容量归一化在客户端 | 需求确认(规则见 2.3) |
-| token 预留(header 位) | icmdb 鉴权待实现 |
+| token(API 密钥, header 位) | 已接入,服务端开启 `api_key_enabled` 后使用 |
 | full_sync 暂不推送 | 启用时固定置 true,避开生产高峰 |
 
 ## 七, 生产验证记录(2026-09-14)

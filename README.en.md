@@ -17,8 +17,8 @@ Core trade-offs, confirmed item by item:
 - **Write permissions**: the push API is the only data write entry point; the UI supports management operations such as resolution, deletion, tags and CSV import
 - **Device metadata**: purpose is CMDB metadata (edited inline on the detail page, imported/exported via CSV, never changed by pushes); location/owner/tags have been removed from the UI and CSV
 - **Operation audit**: management operations such as deletion/resolution/tags/metadata/user management/system settings are automatically recorded in the audit log, visible in the UI to admin only
-- **Users and roles**: two-level roles - admin (can operate) / viewer (view only); admin can manage users and reset passwords; all users can change their own password; the push API requires no authentication by default, so collectors need no changes
-- **API keys**: named keys (`cmdb_` prefix, viewable/copyable/revocable anytime), managed by admin; once enabled in system settings, pushes require a key (the `X-API-Key` header), keys = push + read-only, blocking forged pushes
+- **Users and roles**: two-level roles - admin (can operate) / viewer (view only); admin can manage users and reset passwords; all users can change their own password; pushes require a session or a valid API key by default, anonymous push is allowed only with an explicit `CMDB_ALLOW_ANONYMOUS_PUSH=true`
+- **API keys**: named keys (`cmdb_` prefix, viewable/copyable/revocable anytime), managed by admin; active once enabled in system settings, collectors set `token` (sent as the `X-API-Key` header); keys = push + read-only, blocking forged pushes
 - **Deletion semantics**: DELETE hard-deletes a device and its NIC, memory, CPU, disk, PSU and GPU data; change_history is preserved (for traceability)
 
 ## Tech Stack
@@ -98,6 +98,7 @@ uv run pytest tests/ -v
 | `CMDB_ADMIN_PASSWORD` | none (auto-generated) | Login password; generated and printed to the log on first startup when unset |
 | `CMDB_SECRET_KEY` | none (auto-generated) | Session cookie signing key; a random key is generated and persisted to secret.key when unset |
 | `CMDB_SESSION_EXPIRE_DAYS` | `7` | Session lifetime (days) |
+| `CMDB_ALLOW_ANONYMOUS_PUSH` | `false` | Explicitly set to `true` to allow anonymous pushes without a session or key; off by default |
 
 ## Documentation
 

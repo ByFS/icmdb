@@ -542,15 +542,25 @@ def test_push_disk_and_psu_end_to_end(client):
     assert body["disks"][0]["model"] == "990PRO"
 
 
-def test_push_open_without_login(guest):
-    """Push endpoint requires no auth: collectors can push without logging in"""
+def test_push_requires_auth_by_default(guest):
+    """Push needs a session or API key; anonymous push is opt-in, not the default"""
+    r = guest.post("/api/v1/devices", json=make_push())
+    assert r.status_code == 401
+
+
+def test_push_anonymous_when_explicitly_enabled(guest, monkeypatch):
+    """CMDB_ALLOW_ANONYMOUS_PUSH=true restores anonymous collector push"""
+    from cmdb.config import settings
+
+    assert settings.allow_anonymous_push is False
+    monkeypatch.setattr(settings, "allow_anonymous_push", True)
     r = guest.post("/api/v1/devices", json=make_push())
     assert r.status_code == 200
     assert r.json()["result"] == "created"
 
 
 def test_api_requires_login(guest):
-    """Without login, all APIs except push return 401"""
+    """Without login, all APIs except login/session checks return 401"""
     assert guest.get("/api/v1/devices").status_code == 401
     assert guest.get("/api/v1/dashboard").status_code == 401
     assert guest.get("/api/v1/pending-changes").status_code == 401
@@ -844,13 +854,16 @@ def test_api_key_management(client):
     assert "吊销 API 密钥" in actions
 
 
-def test_api_key_auth_flow(client):
-    """X-API-Key: when enabled, push requires a key, GET is allowed, writes get 403; off restores"""
+def test_api_key_auth_flow(client, guest):
+    """X-API-Key: keys allow push + read-only GET but never bypass admin-only paths"""
     key = client.post("/api/v1/api-keys", json={"name": "k1"}).json()["key"]
     headers = {"X-API-Key": key}
 
-    # feature off (default): push is open, the key header is ignored
+    # feature off (default): the key header is ignored and anonymous push stays closed,
+    # only a logged-in session can push
     assert client.post("/api/v1/devices", json=make_push()).status_code == 200
+    assert guest.post("/api/v1/devices", json=make_push()).status_code == 401
+    assert guest.post("/api/v1/devices", json=make_push(), headers=headers).status_code == 401
 
     # enable the feature
     client.put(
@@ -858,40 +871,42 @@ def test_api_key_auth_flow(client):
         json={"offline_threshold_hours": 24, "api_key_enabled": True},
     )
 
-    # push without a key -> 401
-    assert client.post("/api/v1/devices", json=make_push()).status_code == 401
+    # no key, no session -> 401
+    assert guest.post("/api/v1/devices", json=make_push()).status_code == 401
 
-    # invalid key -> 401
+    # invalid key -> 401 even when an admin session cookie is also present
     assert client.post("/api/v1/devices", json=make_push(), headers={"X-API-Key": "cmdb_bad"}).status_code == 401
 
-    # valid key push -> 200
-    assert client.post("/api/v1/devices", json=make_push(), headers=headers).status_code == 200
+    # a key-only client (no session) can push
+    assert guest.post("/api/v1/devices", json=make_push(), headers=headers).status_code == 200
 
     # last_used_at is updated
     used = client.get("/api/v1/api-keys").json()["items"][0]["last_used_at"]
     assert used is not None
 
     # GET with the key -> 200
-    assert client.get("/api/v1/devices", headers=headers).status_code == 200
-    assert client.get("/api/v1/dashboard", headers=headers).status_code == 200
+    assert guest.get("/api/v1/devices", headers=headers).status_code == 200
+    assert guest.get("/api/v1/dashboard", headers=headers).status_code == 200
 
     # key management via key -> 403 (cookie-admin only)
     assert client.get("/api/v1/api-keys", headers=headers).status_code == 403
 
     # writes with the key -> 403
     device_id = client.get("/api/v1/devices").json()["items"][0]["id"]
-    assert client.put(f"/api/v1/devices/{device_id}/tags", json={"tags": ["x"]}, headers=headers).status_code == 403
-    assert client.delete(f"/api/v1/devices/{device_id}", headers=headers).status_code == 403
+    assert guest.put(f"/api/v1/devices/{device_id}/tags", json={"tags": ["x"]}, headers=headers).status_code == 403
+    assert guest.delete(f"/api/v1/devices/{device_id}", headers=headers).status_code == 403
 
-    # session cookie still works (admin), writes included
+    # session cookie still works (admin), push included without a key
+    assert client.post("/api/v1/devices", json=make_push()).status_code == 200
     assert client.get("/api/v1/devices").status_code == 200
     assert client.put(f"/api/v1/devices/{device_id}/tags", json={"tags": ["prod"]}).status_code == 200
 
-    # disable -> push is open again
+    # disabling the key feature does not reopen anonymous push
     client.put(
         "/api/v1/settings/system",
         json={"offline_threshold_hours": 24, "api_key_enabled": False},
     )
+    assert guest.post("/api/v1/devices", json=make_push()).status_code == 401
     assert client.post("/api/v1/devices", json=make_push()).status_code == 200
 
     # revoked key -> 401 after re-enabling
@@ -900,7 +915,7 @@ def test_api_key_auth_flow(client):
         "/api/v1/settings/system",
         json={"offline_threshold_hours": 24, "api_key_enabled": True},
     )
-    assert client.post("/api/v1/devices", json=make_push(), headers=headers).status_code == 401
+    assert guest.post("/api/v1/devices", json=make_push(), headers=headers).status_code == 401
 
 
 def test_push_duplicate_identities_deduped(client):

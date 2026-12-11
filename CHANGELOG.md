@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+### 安全
+
+- **推送默认鉴权**:`POST /api/v1/devices` 默认要求登录会话或有效 API 密钥;匿名推送仅在显式设置 `CMDB_ALLOW_ANONYMOUS_PUSH=true` 时允许.采集器需配置 `token` 并在系统设置开启 `api_key_enabled`
+
 ### 新增
 
 - **Docker 镜像与 CI 自动构建**: 多阶段 `Dockerfile`(前端构建 → uv 依赖 → 非 root 运行,
