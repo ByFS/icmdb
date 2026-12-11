@@ -1,5 +1,7 @@
 """API end-to-end tests: push, list, detail, resolve, delete, suspected offline"""
 
+import csv
+import io
 from datetime import timedelta
 
 import pytest
@@ -350,6 +352,21 @@ def test_export_csv(client):
     assert r.status_code == 200
     assert "demo-node-01" in r.text
     assert r.text.lstrip("﻿").startswith("hostname")
+
+
+def test_export_csv_sanitizes_formula_prefix(client):
+    """Formula-leading cells must not execute when the CSV is opened in a spreadsheet"""
+    hostnames = ["=cmd", "+cmd", "-cmd", "@cmd"]
+    for index, hostname in enumerate(hostnames):
+        r = client.post(
+            "/api/v1/devices",
+            json=make_push(hostname=hostname, serial_number=f"DEMO-SN-{index + 100}"),
+        )
+        assert r.status_code == 200
+
+    text = client.get("/api/v1/devices/export/csv").text
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    assert {row[0] for row in rows[1:]} == {"'=cmd", "'+cmd", "'-cmd", "'@cmd"}
 
 
 def test_import_csv_roundtrip(client):
