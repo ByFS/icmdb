@@ -63,8 +63,9 @@ docker pull ghcr.io/byfs/icmdb:latest
 # SQLite data and the session key both live in the /data volume, safe across container upgrades
 docker run -d --name cmdb -p 8080:8080 -v cmdb-data:/data ghcr.io/byfs/icmdb:latest
 
-# The admin password is auto-generated on first startup, grab it from the logs
-docker logs cmdb | grep password
+# The admin password is auto-generated on first startup and written to /data/admin_password.txt (0600); the log only prints the path
+docker exec cmdb cat /data/admin_password.txt
+# Delete it after reading: docker exec cmdb rm /data/admin_password.txt
 
 # Or set a password explicitly
 docker run -d -p 8080:8080 -v cmdb-data:/data -e CMDB_ADMIN_PASSWORD=PASSWORD ghcr.io/byfs/icmdb:latest
@@ -95,7 +96,7 @@ uv run pytest tests/ -v
 | `CMDB_OFFLINE_THRESHOLD_DAYS` | `1` | Suspected-offline threshold (days), only the initial default for system settings |
 | `CMDB_STATIC_DIR` | `src/cmdb/static` | Frontend build output directory |
 | `CMDB_ADMIN_USER` | `admin` | Login username |
-| `CMDB_ADMIN_PASSWORD` | none (auto-generated) | Login password; generated and printed to the log on first startup when unset |
+| `CMDB_ADMIN_PASSWORD` | none (auto-generated) | Login password; generated and written to `admin_password.txt` (0600) next to the database on first startup when unset |
 | `CMDB_SECRET_KEY` | none (auto-generated) | Session cookie signing key; a random key is generated and persisted to secret.key when unset |
 | `CMDB_SESSION_EXPIRE_DAYS` | `7` | Session lifetime (days) |
 | `CMDB_ALLOW_ANONYMOUS_PUSH` | `false` | Explicitly set to `true` to allow anonymous pushes without a session or key; off by default |

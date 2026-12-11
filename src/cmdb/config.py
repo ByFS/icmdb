@@ -19,8 +19,9 @@ class Settings:
         self.static_dir: str = os.getenv(
             "CMDB_STATIC_DIR", "src/cmdb/static"
         )
-        # Single admin account (for UI login; the push endpoint needs no auth, collectors need no changes)
-        # None = generate a random password on first seed and print it to the startup log
+        # Single admin account (UI login)
+        # None = generate a random password on first seed, write it to admin_password.txt (0600)
+        # next to the database and log only the file path
         self.admin_user: str = os.getenv("CMDB_ADMIN_USER", "admin")
         self.admin_password: str | None = os.getenv("CMDB_ADMIN_PASSWORD")
         # Anonymous collector push (no session, no API key): default off, explicit opt-in only

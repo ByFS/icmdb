@@ -10,6 +10,7 @@ backups
 *.db-wal
 *.db-shm
 secret.key
+admin_password.txt
 .env
 .env.*
 src/web/node_modules

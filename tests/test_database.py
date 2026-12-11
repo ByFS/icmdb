@@ -2,9 +2,9 @@
 
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from cmdb.database import init_db, make_engine, migrate
+from cmdb.database import init_db, make_engine, migrate, seed_admin
 from cmdb.models import Device, Nic, NicIP
 
 
@@ -57,6 +57,33 @@ def test_wal_mode(engine):
     with engine.connect() as conn:
         mode = conn.exec_driver_sql("PRAGMA journal_mode").scalar()
         assert mode == "wal"
+
+
+def test_seed_admin_generated_password_written_to_private_file(
+    tmp_path, monkeypatch, capsys
+):
+    """A generated admin password goes to a 0600 file, never to stdout"""
+    from cmdb.api.auth import verify_password
+    from cmdb.config import settings
+    from cmdb.models import User
+
+    monkeypatch.setattr(settings, "admin_password", None)
+    eng = make_engine(str(tmp_path / "seed.db"))
+    init_db(eng)
+    seed_admin(eng)
+
+    output = capsys.readouterr().out
+    password_file = tmp_path / "admin_password.txt"
+    password = password_file.read_text(encoding="utf-8").strip()
+    assert password
+    assert password not in output
+    assert str(password_file) in output
+    assert (password_file.stat().st_mode & 0o777) == 0o600
+
+    with Session(eng) as session:
+        user = session.exec(select(User).where(User.username == "admin")).first()
+    assert user is not None
+    assert verify_password(password, user.password_hash)
 
 
 def test_migrate_adds_missing_columns(tmp_path):

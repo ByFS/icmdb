@@ -62,8 +62,9 @@ docker pull ghcr.io/byfs/icmdb:latest
 # SQLite 数据与会话密钥都写进 /data 卷, 升级容器不丢
 docker run -d --name cmdb -p 8080:8080 -v cmdb-data:/data ghcr.io/byfs/icmdb:latest
 
-# 首次启动 admin 密码自动生成, 在日志里取
-docker logs cmdb | grep password
+# 首次启动 admin 密码自动生成, 写入 /data/admin_password.txt (0600), 日志只打印路径
+docker exec cmdb cat /data/admin_password.txt
+# 读取后建议删除: docker exec cmdb rm /data/admin_password.txt
 
 # 也可指定密码
 docker run -d -p 8080:8080 -v cmdb-data:/data -e CMDB_ADMIN_PASSWORD=PASSWORD ghcr.io/byfs/icmdb:latest
@@ -93,7 +94,7 @@ uv run pytest tests/ -v
 | `CMDB_OFFLINE_THRESHOLD_DAYS` | `1` | 疑似下线阈值(天),仅作系统设置的初始默认值 |
 | `CMDB_STATIC_DIR` | `src/cmdb/static` | 前端构建产物目录 |
 | `CMDB_ADMIN_USER` | `admin` | 登录用户名 |
-| `CMDB_ADMIN_PASSWORD` | 无(自动生成) | 登录密码, 未设置时首次启动自动生成并打印到日志 |
+| `CMDB_ADMIN_PASSWORD` | 无(自动生成) | 登录密码, 未设置时首次启动生成并写入数据库同目录 `admin_password.txt` (0600) |
 | `CMDB_SECRET_KEY` | 无(自动生成) | 会话 cookie 签名密钥, 未设置时随机生成并持久化到 secret.key |
 | `CMDB_SESSION_EXPIRE_DAYS` | `7` | 会话有效期(天) |
 | `CMDB_ALLOW_ANONYMOUS_PUSH` | `false` | 显式设为 `true` 才允许无会话/无密钥的匿名推送;默认关闭 |
